@@ -780,7 +780,9 @@ void SoftwareGpu::upload_image() {
     if (width == 0 || height == 0) return;
 
     const auto total = static_cast<std::size_t>(width) * height;
-    if (std::getenv("R6_TRACE_UPLOAD") != nullptr) {
+    static const bool trace_upload =
+        std::getenv("R6_TRACE_UPLOAD") != nullptr;
+    if (trace_upload) {
         std::size_t nonzero = 0;
         std::size_t first = 0;
         std::size_t last = 0;

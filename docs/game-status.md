@@ -594,13 +594,12 @@ None.
   The MPEG-1/Huffman layer above it is decoded in software - by the game's own
   routine at `0x8002A3A8` (which reads five-word windows and packs run/level
   words) and by `tools/str-frame.cpp` - so an MPEG-1 bit reader inside
-  `MdecDevice` would misparse the words the player sends it. The picture fault
-  is therefore not the block reader's format. What is still open is the
-  placement: each strip upload is 2,880 words (11,520 bytes, 5,760 16-bit
-  pixels - 15-bit sizing for a 24x240 rect), 20 strips make 230,400 bytes, the
-  size of one 320x240 24-bit frame, and the page is read as 24-bit because
-  GP1(08) carries bit 4 - yet at 700 fields the frame only fills display rows
-  104-183.
+  `MdecDevice` would misparse the words the player sends it.   The picture fault is therefore not the block reader's format. Each strip
+  upload is 2,880 words (11,520 bytes, 5,760 16-bit pixels - 15-bit sizing for
+  a 24x240 rect), 20 strips make 230,400 bytes, the size of one 320x240 24-bit
+  frame, and the page is read as 24-bit because GP1(08) carries bit 4. The band
+  at rows 104-183 is not these strips: it is the 24x192 upload set, measured in
+  the traced run recorded below.
 
 - **Can the content movie at `286,228` reach the screen?** `286,228` is inside
   `/CINEMAS/L1M1.STR` (LBA 282,216), and the reference decoder shows real content
@@ -612,28 +611,29 @@ None.
   the decoded output and the dynamic-code halt stand between here and a visible
   `L1M1` frame.
 - **The band in display rows 104-183 is the 24x192 upload set, not the movie
-  strips (measured).** A 700-field run traced every GP0 upload through
-  `R6_TRACE_UPLOAD` (`UPLOAD x=... y=... WxH words=... need=... nz=...
-  first=... last=...`, printed by `SoftwareGpu::upload_image()`). It submits
-  5,780 uploads: 4,060 of 24x240, the movie strips at y = 0 and y = 256, and
-  1,720 of 24x192, a second set at y = 24 and y = 280. The movie strips do
-  complete - 818 of the 4,060 carry a full payload (`nz=2880 first=3
-  last=2882`), including all 40 strips of the last two frames the stream
-  uploads - so the strip geometry (20 strips of 24x240 covering 480 halfwords,
-  one 960-byte 24-bit line) is what the guest issues and what the port writes,
-  and the earlier note that the strip upload was mis-placed is wrong. The
-  24x192 set starts at upload 4,066, after the last movie strip, and it is the
-  last write to the visible page. Its payload holds data in words 963-1922 of
-  2,304, which is rows 80-159 of 192, so at y = 24 it covers display rows
-  104-183 and at y = 280 rows 360-439 - exactly the two row runs a VRAM dump
-  shows. Captures at 530, 560, 600 and 640 fields each put content in rows
-  104-183 only, so the screen is showing that set, not the stream's picture.
-  The same trace shows the movie strips are often uploaded before the
-  converter has filled their buffer: 3,242 of the 4,060 start at word 579, 963,
-  1,155 or 1,347 instead of 3, and those payloads are mostly zero. Which of the
-  two - the second upload set covering the page, or a partly converted strip
-  buffer - is the fault that matters is not yet separated; both are now
-  measured per upload.
+  strips (measured).** A 700-field run logs every GP0 upload through
+  `R6_TRACE_UPLOAD`: `SoftwareGpu::upload_image()` prints `UPLOAD x=... y=...
+  WxH words=... need=... nz=... first=... last=...`, where `first` and `last`
+  are packet indices, so a payload word is `first - 3`. The run submits 5,780
+  uploads and **every packet completes** (`words == need` in 5,780 of 5,780),
+  so no upload is truncated. Two sets are involved: 4,060 of 24x240, the movie
+  strips at y = 0 (2,040) and y = 256 (2,020), and 1,720 of 24x192 at y = 24
+  (860) and y = 280 (860). The 24x192 set begins at upload 4,061, after the
+  last movie strip at 4,060, and it is the last write to the visible page.
+  Every strip of that final pass spans packet words 963-1922 wherever it
+  carries data, which is payload words 960-1919 of 2,304 - rows 80-159 of 192.
+  At y = 24 that covers display rows 104-183 and at y = 280 rows 360-439, the
+  two row runs a VRAM dump shows. Four screenshots agree: the content always
+  ends at row 183 and starts at row 120 (530 fields), 104 (560 and 600) or 88
+  (640), as more of the pass fills in. So the screen holds that set, and the
+  strip geometry described above is not what is wrong with the picture.
+- **The movie strips upload buffers the converter has not filled (measured).**
+  Of the 4,060 24x240 uploads, 1,155 start at payload word 0 (453 of them with
+  no zero word at all), 1,078 are entirely zero, and 1,827 start at payload
+  word 960, 1,152, 384 or 576. The last 40 movie uploads include 14 empty
+  payloads and none that is full, so the strips are not carrying a finished
+  frame at the point the stream ends. Both conditions are now measured per
+  upload; which one to work first is a separate decision.
 - **Playable native build:** No
 - **Distributed game assets:** No
 
