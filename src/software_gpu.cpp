@@ -780,6 +780,26 @@ void SoftwareGpu::upload_image() {
     if (width == 0 || height == 0) return;
 
     const auto total = static_cast<std::size_t>(width) * height;
+    if (std::getenv("R6_TRACE_UPLOAD") != nullptr) {
+        std::size_t nonzero = 0;
+        std::size_t first = 0;
+        std::size_t last = 0;
+        bool seen = false;
+        for (std::size_t i = 3; i < packet_.size(); ++i) {
+            if (packet_[i] == 0) continue;
+            ++nonzero;
+            last = i;
+            if (!seen) {
+                first = i;
+                seen = true;
+            }
+        }
+        std::printf("UPLOAD x=%d y=%d %ux%u words=%zu need=%zu nz=%zu "
+                    "first=%zu last=%zu\n",
+                    start_x, start_y, width, height,
+                    packet_.size() - 3, (total + 1) / 2, nonzero, first, last);
+        std::fflush(stdout);
+    }
     std::size_t pixel = 0;
     for (std::size_t index = 3; index < packet_.size() && pixel < total;
          ++index) {

@@ -611,6 +611,29 @@ None.
   described above, not a reference frame. The conversion the guest performs on
   the decoded output and the dynamic-code halt stand between here and a visible
   `L1M1` frame.
+- **The band in display rows 104-183 is the 24x192 upload set, not the movie
+  strips (measured).** A 700-field run traced every GP0 upload through
+  `R6_TRACE_UPLOAD` (`UPLOAD x=... y=... WxH words=... need=... nz=...
+  first=... last=...`, printed by `SoftwareGpu::upload_image()`). It submits
+  5,780 uploads: 4,060 of 24x240, the movie strips at y = 0 and y = 256, and
+  1,720 of 24x192, a second set at y = 24 and y = 280. The movie strips do
+  complete - 818 of the 4,060 carry a full payload (`nz=2880 first=3
+  last=2882`), including all 40 strips of the last two frames the stream
+  uploads - so the strip geometry (20 strips of 24x240 covering 480 halfwords,
+  one 960-byte 24-bit line) is what the guest issues and what the port writes,
+  and the earlier note that the strip upload was mis-placed is wrong. The
+  24x192 set starts at upload 4,066, after the last movie strip, and it is the
+  last write to the visible page. Its payload holds data in words 963-1922 of
+  2,304, which is rows 80-159 of 192, so at y = 24 it covers display rows
+  104-183 and at y = 280 rows 360-439 - exactly the two row runs a VRAM dump
+  shows. Captures at 530, 560, 600 and 640 fields each put content in rows
+  104-183 only, so the screen is showing that set, not the stream's picture.
+  The same trace shows the movie strips are often uploaded before the
+  converter has filled their buffer: 3,242 of the 4,060 start at word 579, 963,
+  1,155 or 1,347 instead of 3, and those payloads are mostly zero. Which of the
+  two - the second upload set covering the page, or a partly converted strip
+  buffer - is the fault that matters is not yet separated; both are now
+  measured per upload.
 - **Playable native build:** No
 - **Distributed game assets:** No
 
